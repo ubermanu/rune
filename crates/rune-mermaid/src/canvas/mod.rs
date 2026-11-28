@@ -128,6 +128,9 @@ pub(crate) struct Canvas {
     /// A horizontal diagram turned vertical to fit: its edges are keyed apart from the
     /// horizontal ones'.
     pub(crate) turned: bool,
+    /// A chart's plot: its corners `[x0, y0, x1, y1]`, and the values at its left and right
+    /// edges and at its bottom and top.
+    pub(crate) plot: Option<([f32; 4], [f64; 2], [f64; 2])>,
 }
 
 impl Canvas {
@@ -276,6 +279,10 @@ impl Canvas {
         let hovers = self.hovers(map, paint);
         let labels = self.labels.into_iter().map(|l| Label { at: map(l.at), ..l }).collect();
         let full = [b[2] - b[0] + 2.0 * pad, b[3] - b[1] + 2.0 * pad];
+        let plot = self.plot.map(|(r, x, y)| {
+            let (a, z) = (map([r[0], r[1]]), map([r[2], r[3]]));
+            ([a[0], a[1], z[0] - a[0], z[1] - a[1]], x, y)
+        });
         let size = [full[0] * scale, full[1] * scale];
         let lit = self.hover.map_or(Color::TRANSPARENT, |h| h.1);
         Some(Scene {
@@ -283,6 +290,7 @@ impl Canvas {
             size,
             full,
             scale,
+            plot,
             pieces,
             labels,
             label_keys,
@@ -303,6 +311,8 @@ pub(crate) struct Scene {
     pub(crate) full: [f32; 2],
     /// How much it shrinks to fit the room it has.
     pub(crate) scale: f32,
+    /// A chart's plot `[x, y, w, h]` in [`Self::full`] points, and its values across and up.
+    pub(crate) plot: Option<([f32; 4], [f64; 2], [f64; 2])>,
     /// Each node, edge and frame's drawing, and the rest, in drawing order.
     pub(crate) pieces: Vec<Piece>,
     pub(crate) labels: Vec<Label>,

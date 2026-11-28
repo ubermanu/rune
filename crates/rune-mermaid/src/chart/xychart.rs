@@ -5,6 +5,7 @@ use rune::Align;
 
 use super::pie::number;
 use super::{axis_x, hue, small, solid};
+use crate::canvas::parts::{Kind as PartKind, Part};
 use crate::canvas::{Canvas, Measured, Scene, ellipse, measure, measure_wrap, room};
 use crate::{DiagramStyle, clean_quoted, word};
 
@@ -214,6 +215,7 @@ pub(crate) fn draw(x: &XyChart, paint: &DiagramStyle) -> Option<Scene> {
 
     // Band labels.
     for (i, m) in labels.iter().enumerate() {
+        c.part(Some(Part::Key(PartKind::Frame, format!("cat{i}"))));
         let mid = (i as f32 + 0.5) * band;
         if x.horizontal {
             c.label_at(m, [x0 - 10.0 - m.size[0], y0 + mid - m.size[1] / 2.0], note, paint.muted, Align::End);
@@ -221,6 +223,7 @@ pub(crate) fn draw(x: &XyChart, paint: &DiagramStyle) -> Option<Scene> {
             c.label_at(m, [x0 + mid - m.size[0] / 2.0, y1 + 6.0], note, paint.muted, Align::Center);
         }
     }
+    c.part(None);
     if !x.horizontal && !band_title.text.is_empty() {
         let h = labels.iter().map(|m| m.size[1]).fold(0.0, f32::max);
         c.label(&band_title, [(x0 + x1) / 2.0, y1 + h + 14.0 + band_title.size[1] / 2.0], note, paint.muted, Align::Center);
@@ -233,6 +236,7 @@ pub(crate) fn draw(x: &XyChart, paint: &DiagramStyle) -> Option<Scene> {
     for (k, &i) in bars.iter().enumerate() {
         let fill = solid(paint, hue(i));
         for (b, &v) in x.series[i].values.iter().enumerate() {
+            c.part(Some(Part::Key(PartKind::Node, format!("bar{i}.{b}"))));
             let u0 = b as f32 * band + (band - group) / 2.0 + k as f32 * each + each * 0.06;
             let u1 = u0 + each * 0.88;
             let (p, q) = (point(u0, base), point(u1, v01(v)));
@@ -240,6 +244,7 @@ pub(crate) fn draw(x: &XyChart, paint: &DiagramStyle) -> Option<Scene> {
             c.fill(vec![[ax, ay], [bx, ay], [bx, by], [ax, by]], fill);
         }
     }
+    c.part(None);
     for (i, s) in x.series.iter().enumerate().filter(|(_, s)| s.kind == Kind::Line) {
         let color = solid(paint, hue(i));
         let pts: Vec<[f32; 2]> = s.values.iter().enumerate().map(|(b, &v)| point((b as f32 + 0.5) * band, v01(v))).collect();
@@ -247,6 +252,9 @@ pub(crate) fn draw(x: &XyChart, paint: &DiagramStyle) -> Option<Scene> {
         for p in pts {
             c.shape(ellipse(p, 3.0, 3.0), color, paint.surface, 1.0);
         }
+    }
+    if !x.horizontal {
+        c.plot = Some(([x0, y0, x1, y1], [0.0, n as f64], [f64::from(lo), f64::from(hi)]));
     }
     c.finish_fit(paint)
 }

@@ -13,6 +13,20 @@ pub enum HitKind {
     Node,
     Edge,
     EdgeLabel,
+    /// A frame's drawing: a subgraph, a lifeline, a gantt section's band.
+    Frame,
+    /// A frame's text: a quadrant's or an axis's name, a category under a bar, a section title.
+    Label,
+}
+
+/// Where a chart plots its values: `x` runs from the left edge of `rect` to its right, `y` from
+/// its bottom to its top.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Plot {
+    /// `[x, y, w, h]` in the points of [`DrawingModel::draw`]'s element.
+    pub rect: [f32; 4],
+    pub x: [f64; 2],
+    pub y: [f64; 2],
 }
 
 /// A place in a drawing that belongs to one node, edge or edge label, for an editor that acts
@@ -55,15 +69,7 @@ impl DrawingModel {
     pub fn hits(&self) -> impl Iterator<Item = Hit<'_>> {
         let s = &*self.scene;
         let k = s.scale;
-        let (ox, oy) = match s.title.as_deref() {
-            Some(title) => {
-                let t = measure(title, title_font(&self.style)).size;
-                let w = s.size[0].max(t[0] + 2.0);
-                ((w - s.size[0]) / 2.0, t[1] + TITLE_GAP)
-            }
-            None => (0.0, 0.0),
-        };
-        let place = move |r: [f32; 4]| [ox + r[0] * k, oy + r[1] * k, r[2] * k, r[3] * k];
+        let place = self.placer();
         let edges = s.hovers.iter().filter_map(move |spot| {
             let rest = spot.key.strip_prefix("hover:e:")?;
             let (edge, tail) = rest.rsplit_once('.')?;
@@ -89,7 +95,37 @@ impl DrawingModel {
             kind: HitKind::Node,
             rect: place([p.at[0], p.at[1], p.size[0], p.size[1]]),
         });
-        edges.chain(lines).chain(labels).chain(nodes)
+        let frames = s.pieces.iter().filter(|p| p.kind == Some(Kind::Frame)).map(move |p| Hit {
+            part: p.key.as_str(),
+            kind: HitKind::Frame,
+            rect: place([p.at[0], p.at[1], p.size[0], p.size[1]]),
+        });
+        let names = s.labels.iter().zip(&s.label_keys).filter_map(move |(l, (key, kind))| {
+            let part = key.rsplit_once(".t")?.0;
+            (*kind == Some(Kind::Frame)).then(|| Hit { part, kind: HitKind::Label, rect: place([l.at[0] - 1.0, l.at[1], l.size[0] + 2.0, l.size[1]]) })
+        });
+        frames.chain(edges).chain(lines).chain(labels).chain(names).chain(nodes)
+    }
+
+    /// Where a chart plots its values, for an editor that turns a drag into a value.
+    pub fn plot(&self) -> Option<Plot> {
+        let (r, x, y) = self.scene.plot?;
+        Some(Plot { rect: self.placer()(r), x, y })
+    }
+
+    /// Moves a rectangle in the scene's full points to where [`Self::draw`]'s element shows it.
+    fn placer(&self) -> impl Fn([f32; 4]) -> [f32; 4] + Copy + use<> {
+        let s = &*self.scene;
+        let k = s.scale;
+        let (ox, oy) = match s.title.as_deref() {
+            Some(title) => {
+                let t = measure(title, title_font(&self.style)).size;
+                let w = s.size[0].max(t[0] + 2.0);
+                ((w - s.size[0]) / 2.0, t[1] + TITLE_GAP)
+            }
+            None => (0.0, 0.0),
+        };
+        move |r: [f32; 4]| [ox + r[0] * k, oy + r[1] * k, r[2] * k, r[3] * k]
     }
 
     /// Whether text ranges for `other` still describe this exact layout.

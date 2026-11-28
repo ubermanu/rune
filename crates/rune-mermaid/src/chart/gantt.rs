@@ -7,6 +7,7 @@ use rune::{Align, TextStyle};
 
 use super::date::{self, DAY, Span, Step};
 use super::{axis_x, ink, soft, strong};
+use crate::canvas::parts::{Kind as PartKind, Part};
 use crate::canvas::{Canvas, Measured, Scene, measure, measure_wrap, over_color, room, rounded_rect};
 use crate::{DiagramStyle, clean, clean_quoted, oklab_mix, statements};
 
@@ -295,11 +296,13 @@ pub(crate) fn draw(g: &Gantt, paint: &DiagramStyle) -> Option<Scene> {
         let r1 = rows[r0..].iter().position(|t| t.section != sec).map_or(rows.len(), |n| r0 + n);
         let (y0, y1) = (top + r0 as f32 * PITCH, top + r1 as f32 * PITCH + if r1 == rows.len() { 4.0 } else { 0.0 });
         if let Some(s) = sec {
+            c.part(Some(Part::Key(PartKind::Frame, format!("sec{s}"))));
             c.fill(vec![[0.0, y0], [x1, y0], [x1, y1], [0.0, y1]], strong(paint, section_hue(s)).alpha(0.07));
             c.label(&titles[s], [left / 2.0, (y0 + y1) / 2.0], bold, paint.text, Align::Center);
         }
         r0 = r1;
     }
+    c.part(None);
     let (d0, d1) = ((lo / DAY).floor() as i64, (hi / DAY).ceil() as i64);
     if g.excludes.any() && d1 - d0 <= 400 {
         for day in (d0..d1).filter(|&d| g.excludes.has(d)) {
@@ -316,13 +319,16 @@ pub(crate) fn draw(g: &Gantt, paint: &DiagramStyle) -> Option<Scene> {
     axis_x(&mut c, &ticks, [x0, x1], [top, bottom], small, paint);
 
     // Markers under the bars, so a bar's text stays whole.
+    let number = |t: &Task| g.tasks.iter().position(|x| std::ptr::eq(x, t)).unwrap_or(0);
     for (t, m) in marks.iter().zip(&mark_labels) {
+        c.part(Some(Part::Key(PartKind::Node, format!("task{}", number(t)))));
         let x = sx(t.start);
         let color = if t.tags.crit { strong(paint, CRIT) } else { paint.muted };
         c.dashed(&[[x, top - 2.0], [x, bottom]], 1.25, color, 4.0, 3.0);
         c.label_at(m, [(x - m.size[0] / 2.0).clamp(0.0, (x1 - m.size[0]).max(0.0)), 0.0], small, color, Align::Start);
     }
     for (r, t) in rows.iter().enumerate() {
+        c.part(Some(Part::Key(PartKind::Node, format!("task{}", number(t)))));
         let y = top + r as f32 * PITCH + (PITCH - BAR) / 2.0 + 2.0;
         let h = if t.tags.crit { CRIT } else { section_hue(t.section.unwrap_or(0)) };
         let (mut fill, mut border, mut width) = (soft(paint, h), strong(paint, h), 1.0);
@@ -356,6 +362,7 @@ pub(crate) fn draw(g: &Gantt, paint: &DiagramStyle) -> Option<Scene> {
         };
         c.label_at(&m, [at.0, mid - m.size[1] / 2.0], small, at.1, Align::Start);
     }
+    c.plot = Some(([x0, top, x1, top + rows.len() as f32 * PITCH], [lo, hi], [rows.len() as f64, 0.0]));
     c.finish_fit(paint)
 }
 

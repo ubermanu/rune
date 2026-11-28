@@ -50,3 +50,59 @@ fn sequence_messages_and_their_labels_have_places() {
     let label = rect(&h, "e:m0", HitKind::EdgeLabel);
     assert!(label[1] < first[1] + first[3]);
 }
+
+fn model(src: &str) -> crate::DrawingModel {
+    let style = DiagramStyle::neutral(false);
+    prepare_drawing(src, &style, Hover::Off, style.text).unwrap()
+}
+
+#[test]
+fn quadrant_points_corners_and_axes_have_places_and_a_plot() {
+    let src = "quadrantChart\n  x-axis Low --> High\n  y-axis Bottom --> Top\n  quadrant-1 Big\n  quadrant-2 Quick\n  quadrant-3 Fill\n  quadrant-4 Sink\n  Math: [0.75, 0.25]";
+    let h = hits(src);
+    let p = rect(&h, "n:pt0", HitKind::Node);
+    for part in ["g:q1", "g:q2", "g:q3", "g:q4", "g:x0", "g:x1", "g:y0", "g:y1"] {
+        rect(&h, part, HitKind::Label);
+    }
+    let plot = model(src).plot().unwrap();
+    assert_eq!((plot.x, plot.y), ([0.0, 1.0], [0.0, 1.0]));
+    let cx = plot.rect[0] + plot.rect[2] * 0.75;
+    let cy = plot.rect[1] + plot.rect[3] * 0.75;
+    assert!(contains(p, [cx, cy]), "the point sits at its value: {p:?} {plot:?}");
+}
+
+#[test]
+fn bars_and_categories_have_places_and_a_plot() {
+    let src = "xychart-beta\n  x-axis [Sep, Oct]\n  y-axis 0 --> 30\n  bar [10, 20]";
+    let h = hits(src);
+    let (a, b) = (rect(&h, "n:bar0.0", HitKind::Node), rect(&h, "n:bar0.1", HitKind::Node));
+    assert!(b[3] > a[3] * 1.8, "the second bar is twice as tall: {a:?} {b:?}");
+    rect(&h, "g:cat0", HitKind::Label);
+    rect(&h, "g:cat1", HitKind::Label);
+    let plot = model(src).plot().unwrap();
+    assert_eq!((plot.x, plot.y), ([0.0, 2.0], [0.0, 30.0]));
+    let top = plot.rect[1] + plot.rect[3] * (1.0 - 20.0 / 30.0);
+    assert!((b[1] - top).abs() < 1.5, "{b:?} {plot:?}");
+}
+
+#[test]
+fn tasks_sections_and_milestones_have_places_and_a_plot() {
+    let src = "gantt\n  dateFormat YYYY-MM-DD\n  section Core\n    Model :2027-01-04, 2027-01-11\n  section Docs\n    Guide :2027-01-11, 2027-01-18\n    v1 :milestone, 2027-01-18, 0d";
+    let h = hits(src);
+    let (model_bar, guide) = (rect(&h, "n:task0", HitKind::Node), rect(&h, "n:task1", HitKind::Node));
+    rect(&h, "n:task2", HitKind::Node);
+    rect(&h, "g:sec0", HitKind::Frame);
+    rect(&h, "g:sec1", HitKind::Label);
+    let plot = model(src).plot().unwrap();
+    let day = 86_400_000.0;
+    let start = 20_822.0 * day;
+    assert_eq!(plot.x[0], start, "2027-01-04");
+    let x = |t: f64| plot.rect[0] + ((t - plot.x[0]) / (plot.x[1] - plot.x[0])) as f32 * plot.rect[2];
+    assert!((model_bar[0] - x(start)).abs() < 2.0, "{model_bar:?} {plot:?}");
+    assert!((guide[0] - x(start + 7.0 * day)).abs() < 2.0, "{guide:?}");
+    assert_eq!(plot.y, [3.0, 0.0], "rows count down the plot");
+}
+
+fn contains(r: [f32; 4], p: [f32; 2]) -> bool {
+    (r[0]..=r[0] + r[2]).contains(&p[0]) && (r[1]..=r[1] + r[3]).contains(&p[1])
+}

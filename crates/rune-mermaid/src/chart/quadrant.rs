@@ -7,6 +7,7 @@ use std::collections::HashMap;
 use rune::{Align, Color};
 
 use super::{bold, small, soft, strong};
+use crate::canvas::parts::{Kind as PartKind, Part};
 use crate::canvas::{Canvas, Measured, Scene, ellipse, measure, measure_wrap, over_color, room};
 use crate::{DiagramStyle, clean, parse_color_spec, word};
 
@@ -146,7 +147,8 @@ pub(crate) fn draw(q: &Quadrant, paint: &DiagramStyle) -> Option<Scene> {
     }
     c.stroke(vec![[x0 + half, 0.0], [x0 + half, y1]], false, 2.0, paint.surface);
     c.stroke(vec![[x0, half], [x1, half]], false, 2.0, paint.surface);
-    for (o, name) in origins.iter().zip(&q.names) {
+    for (n, (o, name)) in origins.iter().zip(&q.names).enumerate() {
+        c.part(Some(Part::Key(PartKind::Frame, format!("q{}", n + 1))));
         let m = measure_wrap(name, head, half - 16.0);
         let y = if q.points.is_empty() { o[1] + half / 2.0 } else { o[1] + 10.0 + m.size[1] / 2.0 };
         c.label(&m, [o[0] + half / 2.0, y], head, paint.text, Align::Center);
@@ -154,22 +156,27 @@ pub(crate) fn draw(q: &Quadrant, paint: &DiagramStyle) -> Option<Scene> {
     let xs: Vec<Measured> = q.x.iter().map(|t| measure_wrap(t, note, half - 8.0)).collect();
     let below = y1 + 8.0;
     if xs[1].text.is_empty() {
+        c.part(Some(Part::Key(PartKind::Frame, "x0".to_owned())));
         c.label_at(&xs[0], [x0 + half - xs[0].size[0] / 2.0, below], note, paint.muted, Align::Center);
     } else {
         for (i, m) in xs.iter().enumerate() {
+            c.part(Some(Part::Key(PartKind::Frame, format!("x{i}"))));
             c.label_at(m, [x0 + half * (i as f32 + 0.5) - m.size[0] / 2.0, below], note, paint.muted, Align::Center);
         }
     }
     if ys[1].text.is_empty() {
+        c.part(Some(Part::Key(PartKind::Frame, "y0".to_owned())));
         c.label_at(&ys[0], [x0 - 12.0 - ys[0].size[0], half - ys[0].size[1] / 2.0], note, paint.muted, Align::End);
     } else {
         // Low at the bottom, high at the top.
         for (i, m) in ys.iter().enumerate() {
             let mid = if i == 0 { half * 1.5 } else { half * 0.5 };
+            c.part(Some(Part::Key(PartKind::Frame, format!("y{i}"))));
             c.label_at(m, [x0 - 12.0 - m.size[0], mid - m.size[1] / 2.0], note, paint.muted, Align::End);
         }
     }
-    for p in &q.points {
+    for (i, p) in q.points.iter().enumerate() {
+        c.part(Some(Part::Key(PartKind::Node, format!("pt{i}"))));
         let at = [x0 + p.at[0] * side, y1 - p.at[1] * side];
         let r = p.look.radius.unwrap_or(5.0);
         let fill = p.look.color.unwrap_or_else(|| strong(paint, HUE));
@@ -181,6 +188,7 @@ pub(crate) fn draw(q: &Quadrant, paint: &DiagramStyle) -> Option<Scene> {
         let m = measure(&p.name, note);
         c.label_at(&m, [at[0] - m.size[0] / 2.0, at[1] + r + 3.0], note, paint.text, Align::Center);
     }
+    c.plot = Some(([x0, 0.0, x1, y1], [0.0, 1.0], [0.0, 1.0]));
     c.finish_fit(paint)
 }
 
