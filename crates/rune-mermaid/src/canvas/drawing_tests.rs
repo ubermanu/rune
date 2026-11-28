@@ -36,3 +36,17 @@ fn nodes_come_last_so_they_win_under_the_pointer() {
     let first_node = h.iter().position(|x| x.1 == HitKind::Node).unwrap();
     assert!(last_edge < first_node);
 }
+
+#[test]
+fn sequence_messages_and_their_labels_have_places() {
+    let h = hits("sequenceDiagram\n  participant A\n  participant B\n  A->>B: hello\n  B-->>A: back");
+    let (a, b) = (rect(&h, "n:p0", HitKind::Node), rect(&h, "n:p1", HitKind::Node));
+    rect(&h, "n:p0.end", HitKind::Node);
+    let first = rect(&h, "e:m0", HitKind::Edge);
+    let second = rect(&h, "e:m1", HitKind::Edge);
+    assert!(first[1] < second[1], "messages run down: {first:?} {second:?}");
+    assert!(first[3] >= 16.0, "a line is thick enough to aim at: {first:?}");
+    assert!(first[0] <= a[0] + a[2] && first[0] + first[2] >= b[0], "{first:?}");
+    let label = rect(&h, "e:m0", HitKind::EdgeLabel);
+    assert!(label[1] < first[1] + first[3]);
+}

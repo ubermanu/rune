@@ -2,6 +2,7 @@
 
 use std::rc::Rc;
 use rune::{Color, TextHighlight};
+use super::hover::EDGE_SLOP;
 use super::parts::Kind;
 use super::{Scene, TITLE_GAP, measure, scenes, title_font};
 use crate::{DiagramStyle, Drawing, Hover};
@@ -70,12 +71,25 @@ impl DrawingModel {
             let edge = edge.strip_suffix("|v").unwrap_or(edge);
             Some(Hit { part: &spot.key[6..6 + 2 + edge.len()], kind, rect: place(spot.rect) })
         });
+        // Edges no hover spot covers (a sequence's messages): their drawing, made tall enough
+        // to aim at, and their labels.
+        let spotted = |part: &str| s.hovers.iter().any(|h| h.key.strip_prefix("hover:").is_some_and(|k| k.starts_with(part)));
+        let slop = EDGE_SLOP / k;
+        let lines = s.pieces.iter().filter(move |p| p.kind == Some(Kind::Edge) && !spotted(&p.key)).map(move |p| {
+            let grow = (slop - p.size[1] / 2.0).max(0.0);
+            Hit { part: p.key.as_str(), kind: HitKind::Edge, rect: place([p.at[0], p.at[1] - grow, p.size[0], p.size[1] + 2.0 * grow]) }
+        });
+        let labels = s.labels.iter().zip(&s.label_keys).filter_map(move |(l, (key, kind))| {
+            let part = key.rsplit_once(".t")?.0;
+            (*kind == Some(Kind::Edge) && !spotted(part))
+                .then(|| Hit { part, kind: HitKind::EdgeLabel, rect: place([l.at[0] - 1.0, l.at[1], l.size[0] + 2.0, l.size[1]]) })
+        });
         let nodes = s.pieces.iter().filter(|p| p.kind == Some(Kind::Node)).map(move |p| Hit {
             part: p.key.as_str(),
             kind: HitKind::Node,
             rect: place([p.at[0], p.at[1], p.size[0], p.size[1]]),
         });
-        edges.chain(nodes)
+        edges.chain(lines).chain(labels).chain(nodes)
     }
 
     /// Whether text ranges for `other` still describe this exact layout.
