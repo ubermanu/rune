@@ -2,8 +2,29 @@
 
 use std::rc::Rc;
 use rune::{Color, TextHighlight};
-use super::{Scene, scenes};
+use super::parts::Kind;
+use super::{Scene, TITLE_GAP, measure, scenes, title_font};
 use crate::{DiagramStyle, Drawing, Hover};
+
+/// What a [`Hit`] covers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HitKind {
+    Node,
+    Edge,
+    EdgeLabel,
+}
+
+/// A place in a drawing that belongs to one node, edge or edge label, for an editor that acts
+/// on what is under the pointer.
+#[derive(Clone, Debug)]
+pub struct Hit<'a> {
+    /// The piece it belongs to: `n:A` for node `A`, `e:A>B` for the edge from `A` to `B`
+    /// (`e:A>B~1` for a second one between the same two).
+    pub part: &'a str,
+    pub kind: HitKind,
+    /// `[x, y, w, h]` in the points of [`DrawingModel::draw`]'s element, title included.
+    pub rect: [f32; 4],
+}
 
 /// One prepared layout. Its title and labels can be indexed once, then drawn again with
 /// different text highlights without parsing the source or laying the diagram out again.
@@ -28,6 +49,35 @@ impl DrawingModel {
         )
     }
 
+    /// Where each node, edge and edge label is drawn, nodes last so they win where they
+    /// overlap an edge's place. Edges and their labels need a model prepared with hover on.
+    pub fn hits(&self) -> impl Iterator<Item = Hit<'_>> {
+        let s = &*self.scene;
+        let k = s.scale;
+        let (ox, oy) = match s.title.as_deref() {
+            Some(title) => {
+                let t = measure(title, title_font(&self.style)).size;
+                let w = s.size[0].max(t[0] + 2.0);
+                ((w - s.size[0]) / 2.0, t[1] + TITLE_GAP)
+            }
+            None => (0.0, 0.0),
+        };
+        let place = move |r: [f32; 4]| [ox + r[0] * k, oy + r[1] * k, r[2] * k, r[3] * k];
+        let edges = s.hovers.iter().filter_map(move |spot| {
+            let rest = spot.key.strip_prefix("hover:e:")?;
+            let (edge, tail) = rest.rsplit_once('.')?;
+            let kind = if tail == "t" { HitKind::EdgeLabel } else { HitKind::Edge };
+            let edge = edge.strip_suffix("|v").unwrap_or(edge);
+            Some(Hit { part: &spot.key[6..6 + 2 + edge.len()], kind, rect: place(spot.rect) })
+        });
+        let nodes = s.pieces.iter().filter(|p| p.kind == Some(Kind::Node)).map(move |p| Hit {
+            part: p.key.as_str(),
+            kind: HitKind::Node,
+            rect: place([p.at[0], p.at[1], p.size[0], p.size[1]]),
+        });
+        edges.chain(nodes)
+    }
+
     /// Whether text ranges for `other` still describe this exact layout.
     pub fn same_layout(&self, other: &Self) -> bool { Rc::ptr_eq(&self.scene, &other.scene) }
 
@@ -38,3 +88,7 @@ impl DrawingModel {
         Drawing { el, size, surface: self.style.surface, surface_border: self.style.surface_border }
     }
 }
+
+#[cfg(test)]
+#[path = "drawing_tests.rs"]
+mod tests;

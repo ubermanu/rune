@@ -118,7 +118,7 @@ use std::hash::{Hash, Hasher};
 use rune::{Color, El, TextStyle, oklch, oklcha, tok};
 
 use canvas::{Scene, scenes};
-pub use canvas::drawing::DrawingModel;
+pub use canvas::drawing::{DrawingModel, Hit, HitKind};
 pub use canvas::drawing::prepare_drawing;
 pub use canvas::hover::Hover;
 

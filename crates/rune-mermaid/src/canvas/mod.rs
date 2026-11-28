@@ -420,9 +420,9 @@ impl Scene {
 }
 
 /// Points between a diagram's title and its drawing.
-const TITLE_GAP: f32 = 12.0;
+pub(crate) const TITLE_GAP: f32 = 12.0;
 
-fn title_font(paint: &DiagramStyle) -> TextStyle {
+pub(crate) fn title_font(paint: &DiagramStyle) -> TextStyle {
     TextStyle { size: paint.font.size + 1.0, line_height: paint.font.line_height + 2.0, weight: 600.0, ..paint.font }
 }
 
